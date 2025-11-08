@@ -1,0 +1,350 @@
+'use client';
+
+import { useState, useRef, useEffect } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import axios from 'axios';
+import { compressImage, getBase64Size } from '@/lib/compress-image';
+import { uploadImageByBoothUid } from '@/lib/upload';
+import { Camera, Upload, CheckCircle2, AlertCircle, Loader2, Image as ImageIcon, Trash2, RefreshCw, XCircle } from 'lucide-react';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
+
+export default function UploadPage() {
+  const params = useParams();
+  const router = useRouter();
+  const booth_uid = params.booth_uid as string;
+
+  const [boothValid, setBoothValid] = useState<boolean | null>(null);
+  const [boothInfo, setBoothInfo] = useState<any>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [compressedBase64, setCompressedBase64] = useState<string | null>(null);
+  const [compressedSize, setCompressedSize] = useState<number>(0);
+  const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [uploadCount, setUploadCount] = useState(0);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Validate booth_uid on page load
+  useEffect(() => {
+    const validateBooth = async () => {
+      try {
+        const response = await axios.get(`${API_URL}/booths/validate/${booth_uid}`);
+        setBoothValid(true);
+        setBoothInfo(response.data);
+      } catch (err: any) {
+        console.error('Booth validation failed:', err);
+        setBoothValid(false);
+      }
+    };
+
+    if (booth_uid) {
+      validateBooth();
+    }
+  }, [booth_uid]);
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setSelectedFile(file);
+    setError(null);
+    setLoading(true);
+
+    try {
+      // Create preview
+      const preview = URL.createObjectURL(file);
+      setPreviewUrl(preview);
+
+      // Compress image
+      const compressed = await compressImage(file);
+      setCompressedBase64(compressed);
+
+      const size = getBase64Size(compressed);
+      setCompressedSize(size);
+
+      setLoading(false);
+    } catch (err: any) {
+      setError(err.message || 'Failed to process image');
+      setLoading(false);
+    }
+  };
+
+  const handleUpload = async () => {
+    if (!compressedBase64) return;
+
+    // Check if already uploaded 2 photos
+    if (uploadCount >= 2) {
+      setError('आप एक सत्र में केवल 2 फोटो अपलोड कर सकते हैं');
+      return;
+    }
+
+    setUploading(true);
+    setError(null);
+
+    try {
+      const result = await uploadImageByBoothUid(booth_uid, compressedBase64);
+
+      if (result.ok) {
+        setUploadCount(uploadCount + 1);
+        setSuccess(true);
+        setUploading(false);
+
+        // Clear form after 3 seconds
+        setTimeout(() => {
+          resetForm();
+        }, 3000);
+      } else {
+        setError(result.error || 'अपलोड विफल');
+        setUploading(false);
+      }
+    } catch (err: any) {
+      setError(err.message || 'अपलोड विफल');
+      setUploading(false);
+    }
+  };
+
+  const resetForm = () => {
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setCompressedBase64(null);
+    setCompressedSize(0);
+    setSuccess(false);
+    setError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const triggerFileInput = () => {
+    fileInputRef.current?.click();
+  };
+
+  // Loading state while validating booth
+  if (boothValid === null) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-white to-purple-50 p-4 pt-12">
+        <div className="text-center">
+          <Loader2 className="w-16 h-16 mx-auto text-blue-600 animate-spin mb-4" />
+          <p className="text-gray-600 text-lg">सत्यापित हो रहा है...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Invalid booth error page
+  if (boothValid === false) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-50 via-white to-orange-50 p-4 pt-12">
+        <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl p-10 text-center">
+          <div className="mx-auto w-24 h-24 bg-gradient-to-br from-red-400 to-red-600 rounded-full flex items-center justify-center mb-6 shadow-lg">
+            <XCircle className="w-14 h-14 text-white" />
+          </div>
+          <h1 className="text-3xl font-bold text-gray-900 mb-3">अमान्य बूथ</h1>
+          <p className="text-gray-600 text-lg mb-2">
+            बूथ कोड <span className="font-mono font-bold">{booth_uid}</span> मान्य नहीं है
+          </p>
+          <p className="text-gray-500 text-sm mb-8">
+            कृपया सही लिंक की जाँच करें या अपने पर्यवेक्षक से संपर्क करें
+          </p>
+          <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-left">
+            <p className="text-sm text-red-800">
+              यदि आपको लगता है कि यह एक त्रुटि है, तो कृपया अपने पर्यवेक्षक से संपर्क करें
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (success) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-white to-purple-50 p-4 pt-12">
+        <div className="max-w-md w-full bg-white rounded-3xl shadow-2xl p-10 text-center transform transition-all duration-300 hover:scale-105">
+          <div className="mx-auto w-24 h-24 bg-gradient-to-br from-green-400 to-green-600 rounded-full flex items-center justify-center mb-6 shadow-lg animate-bounce">
+            <CheckCircle2 className="w-14 h-14 text-white" />
+          </div>
+          <h1 className="text-3xl font-bold text-gray-900 mb-3">अपलोड सफल!</h1>
+          <p className="text-gray-600 text-lg mb-2">
+            पेज {uploadCount} सफलतापूर्वक अपलोड किया गया
+          </p>
+          <p className="text-gray-500 text-sm mb-8">
+            {uploadCount === 1 ? 'अब पेज 2 अपलोड करें' : 'सभी फोटो अपलोड हो गए हैं'}
+          </p>
+          {uploadCount < 2 && (
+            <button
+              onClick={resetForm}
+              className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-4 px-6 rounded-xl font-semibold hover:from-blue-700 hover:to-blue-800 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
+            >
+              पेज {uploadCount + 1} अपलोड करें
+            </button>
+          )}
+          {uploadCount === 2 && (
+            <div className="bg-green-50 border border-green-200 rounded-xl p-4">
+              <p className="text-green-800 font-semibold">
+                धन्यवाद! दोनों फोटो सफलतापूर्वक अपलोड हो गई हैं
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 safe-area-top safe-area-bottom pt-12 pb-8 px-4">
+      <div className="max-w-lg mx-auto">
+        {/* Header */}
+        <div className="text-center mb-8 mt-4">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">फॉर्म 17C अपलोड</h1>
+          <p className="text-gray-600 font-semibold">बूथ: {boothInfo?.booth_name}</p>
+          <p className="text-gray-400 text-xs mt-1">{boothInfo?.ac_name} (AC-{boothInfo?.ac_number})</p>
+
+          {/* Upload Progress Indicator */}
+          {uploadCount > 0 && (
+            <div className="mt-4 inline-flex items-center gap-2 bg-green-50 border border-green-200 rounded-full px-4 py-2">
+              <CheckCircle2 className="w-4 h-4 text-green-600" />
+              <span className="text-sm font-semibold text-green-800">
+                {uploadCount}/2 फोटो अपलोड हो गई हैं
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Error Message */}
+        {error && (
+          <div className="mb-6 bg-red-50 border border-red-200 text-red-700 px-5 py-4 rounded-2xl shadow-sm flex items-start gap-3 animate-shake">
+            <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+            <div className="flex-1">
+              <p className="font-semibold">त्रुटि</p>
+              <p className="text-sm mt-1">{error}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Main Upload Card */}
+        <div className="bg-white rounded-3xl shadow-2xl p-8 transform transition-all duration-300 hover:shadow-3xl">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleFileSelect}
+            className="hidden"
+          />
+
+          {/* Photo Preview Area */}
+          <div className="relative mb-6">
+            {!previewUrl ? (
+              // Empty State
+              <div className="aspect-square bg-gradient-to-br from-blue-100 to-blue-200 rounded-2xl flex items-center justify-center shadow-inner">
+                <div className="text-center">
+                  <ImageIcon className="w-24 h-24 mx-auto text-blue-400 mb-4" />
+                  <p className="text-4xl font-bold text-white/80">फॉर्म 17C</p>
+                </div>
+              </div>
+            ) : (
+              // Photo Preview
+              <div className="relative aspect-square rounded-2xl overflow-hidden shadow-lg group">
+                <img
+                  src={previewUrl}
+                  alt="Preview"
+                  className="w-full h-full object-cover"
+                />
+                {loading && (
+                  <div className="absolute inset-0 bg-black/60 flex items-center justify-center backdrop-blur-sm">
+                    <div className="text-center">
+                      <Loader2 className="w-12 h-12 text-white animate-spin mx-auto mb-2" />
+                      <p className="text-white font-medium">प्रोसेसिंग...</p>
+                    </div>
+                  </div>
+                )}
+                {/* Delete button - top right */}
+                {!loading && (
+                  <button
+                    onClick={resetForm}
+                    className="absolute top-4 right-4 bg-white/90 hover:bg-red-500 text-gray-700 hover:text-white p-3 rounded-full shadow-lg transition-all duration-200 transform hover:scale-110"
+                    title="फोटो हटाएं"
+                  >
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Action Buttons */}
+          {!previewUrl ? (
+            // Upload Photo Button
+            <button
+              onClick={triggerFileInput}
+              disabled={uploadCount >= 2}
+              className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-4 px-6 rounded-xl font-semibold hover:from-blue-700 hover:to-blue-800 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <ImageIcon className="w-6 h-6" />
+              {uploadCount === 0 ? 'फोटो अपलोड करें (पेज 1)' : uploadCount === 1 ? 'फोटो अपलोड करें (पेज 2)' : 'अधिकतम 2 फोटो अपलोड किए गए'}
+            </button>
+          ) : (
+            // Replace Photo & Upload Buttons
+            <div className="space-y-3">
+              <button
+                onClick={triggerFileInput}
+                disabled={uploading}
+                className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-4 px-6 rounded-xl font-semibold hover:from-blue-700 hover:to-blue-800 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <RefreshCw className="w-5 h-5" />
+                फोटो बदलें
+              </button>
+              <button
+                onClick={handleUpload}
+                disabled={uploading || !compressedBase64}
+                className="w-full bg-gradient-to-r from-green-600 to-green-700 text-white py-4 px-6 rounded-xl font-semibold hover:from-green-700 hover:to-green-800 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center gap-3"
+              >
+                {uploading ? (
+                  <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    अपलोड हो रहा है...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-5 h-5" />
+                    अभी अपलोड करें
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Instructions */}
+        <div className="mt-6 bg-white/80 backdrop-blur-sm border border-blue-200 rounded-2xl p-5 shadow-sm">
+          <h3 className="font-semibold text-blue-900 mb-3 flex items-center gap-2">
+            <Camera className="w-5 h-5" />
+            फोटोग्राफी टिप्स:
+          </h3>
+          <ul className="text-sm text-blue-800 space-y-2">
+            <li className="flex items-start gap-2">
+              <span className="text-blue-500 mt-0.5">•</span>
+              <span>अच्छी रोशनी सुनिश्चित करें</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="text-blue-500 mt-0.5">•</span>
+              <span>पूरे फॉर्म को स्पष्ट रूप से कैप्चर करें</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="text-blue-500 mt-0.5">•</span>
+              <span>छाया और चमक से बचें</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="text-blue-500 mt-0.5">•</span>
+              <span>अपलोड करने से पहले सुनिश्चित करें कि सभी टेक्स्ट पढ़ने योग्य है</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}

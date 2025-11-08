@@ -1,0 +1,25 @@
+{
+  "name": "form17c-performance-tests",
+  "version": "1.0.0",
+  "description": "Performance testing suite for Form 17C application",
+  "scripts": {
+    "test:all": "node run-all-tests.js",
+    "test:db": "node test-db-bulk-insert.js",
+    "test:db:full": "node test-db-bulk-insert.js --count=100000",
+    "test:sms": "node test-sms-bulk-send.js --mock",
+    "test:sms:full": "node test-sms-bulk-send.js --mock --count=100000 --concurrent=50",
+    "test:api": "node test-api-load.js",
+    "test:quick": "node test-db-bulk-insert.js --count=1000 && node test-sms-bulk-send.js --mock --count=1000"
+  },
+  "dependencies": {
+    "dotenv": "^16.0.0",
+    "typeorm": "^0.3.0",
+    "pg": "^8.11.0",
+    "axios": "^1.6.0"
+  },
+  "devDependencies": {
+    "artillery": "^2.0.0",
+    "autocannon": "^7.15.0",
+    "clinic": "^13.0.0"
+  }
+}

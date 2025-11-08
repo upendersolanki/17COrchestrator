@@ -1,0 +1,22 @@
+{
+  "name": "form17c-auth-tests",
+  "version": "1.0.0",
+  "description": "Authentication testing suite for Form 17C application",
+  "main": "test-authentication.js",
+  "scripts": {
+    "test": "node test-authentication.js",
+    "test:quick": "node test-authentication.js --quick"
+  },
+  "keywords": [
+    "authentication",
+    "testing",
+    "security",
+    "jwt"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "axios": "^1.6.0",
+    "dotenv": "^16.3.1"
+  }
+}

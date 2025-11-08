@@ -1,0 +1,40 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: form17c-postgres-local-prod
+    environment:
+      POSTGRES_DB: form17c
+      POSTGRES_USER: form17c_prod
+      POSTGRES_PASSWORD: AGPadc8beLZw0i50GIsFCGJkYsdKBppP
+    ports:
+      - "5433:5432"  # Using 5433 to avoid conflict with main dev
+    volumes:
+      - postgres_prod_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U form17c_prod -d form17c"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: form17c-redis-local-prod
+    ports:
+      - "6380:6379"  # Using 6380 to avoid conflict with main dev
+    volumes:
+      - redis_prod_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_prod_data:
+  redis_prod_data:
+
+networks:
+  default:
+    name: form17c-prod-network
